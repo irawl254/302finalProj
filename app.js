@@ -34,7 +34,16 @@
   const client = window.supabase.createClient(
     config.supabaseUrl,
     config.supabasePublishableKey,
-    { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } },
+    {
+      auth: {
+        // GitHub Pages repositories share an origin. Keep this app's session
+        // separate from other apps using the same Supabase project.
+        storageKey: "studio-desk:302finalProj:lypmqhzybbbwikyotlve:auth:v1",
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    },
   );
 
   function message(element, text = "") {

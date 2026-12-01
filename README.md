@@ -7,7 +7,7 @@ This is a static HTML, CSS, and JavaScript website connected to an existing Supa
 ## Current features
 
 - Email/password sign-in and sign-out.
-- Persistent sessions and a password visibility control.
+- Persistent sessions stored under an application-specific key, plus a password visibility control.
 - Application-role lookup from `public.app_user_roles`.
 - Employee name and project count from the `media_studio` schema.
 - Separate account-manager and production-staff descriptions.
@@ -33,6 +33,10 @@ Expected URL after deployment: https://irawl254.github.io/302finalProj/
 4. Sign out and try an incorrect password. Confirm an error appears and workspace data stays hidden.
 
 Counts change when database records or assignments change. Keep actual test credentials in private grader notes, outside this repository.
+
+## Session isolation
+
+GitHub Pages repositories under the same username share a browser origin. Studio Desk uses the custom Supabase Auth storage key `studio-desk:302finalProj:lypmqhzybbbwikyotlve:auth:v1` so it does not restore another app's saved session for the same Supabase project. Existing default-key sessions are left intact. The first visit after this change requires signing in to Studio Desk again; subsequent reloads restore only its own session.
 
 ## Supabase configuration
 
