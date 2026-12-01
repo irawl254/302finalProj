@@ -8,10 +8,10 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://lypmqhzybbbwikyotlve.supabase.co; img-src 'self' data:; base-uri 'self'; form-action 'self'; object-src 'none'" />
     <title>Studio Desk · Sign in</title>
     <link rel="icon" href="./logo.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=3" />
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
     <script defer src="./config.js"></script>
-    <script defer src="./app.js?v=2"></script>
+    <script defer src="./app.js?v=3"></script>
   </head>
   <body>
     <header class="site-header">
@@ -63,6 +63,24 @@
           <article class="account-card"><span class="section-label">SIGNED IN AS</span><h2 id="employee-name">Your account</h2><p id="account-email"></p><span id="role-badge" class="role-badge">Checking access…</span><p id="role-description" class="role-description"></p></article>
           <article class="count-card"><span class="section-label">PROJECTS YOU CAN ACCESS</span><p id="project-count" class="project-count" aria-live="polite">—</p><p id="project-help">Loading your projects…</p><div class="card-bottom"><span class="status-dot" aria-hidden="true"></span> Connected to your studio</div></article>
         </div>
+        <section id="projects-section" class="projects-panel" aria-labelledby="projects-heading" aria-busy="false" hidden>
+          <div class="projects-heading"><div><span class="section-label">THE WORK IN MOTION</span><h2 id="projects-heading">Projects</h2><p id="projects-description">Track dates, milestones, and the work ahead.</p></div><span class="list-tag">PROJECT OVERVIEW</span></div>
+          <div class="project-filters">
+            <div class="project-filter project-search-field"><label for="project-search">Search projects</label><input id="project-search" type="search" placeholder="Project or client name" autocomplete="off" /></div>
+            <div class="project-filter"><label for="project-type">Project type</label><select id="project-type"><option value="">All types</option><option value="Video">Video</option><option value="Photo">Photo</option></select></div>
+            <div class="project-filter"><label for="project-status">Progress</label><select id="project-status"><option value="">All statuses</option><option value="not-started">Not started</option><option value="in-progress">In progress</option><option value="complete">Complete</option></select></div>
+            <div class="project-filter"><label for="project-sort">Sort by</label><select id="project-sort"><option value="due-asc">Due date: earliest</option><option value="due-desc">Due date: latest</option><option value="title">Project name</option><option value="progress">Progress: highest</option></select></div>
+          </div>
+          <div class="project-results-bar"><p id="project-results-status" role="status" aria-live="polite">Loading projects…</p><button id="clear-project-filters" class="text-button" type="button" hidden>Clear filters</button></div>
+          <div id="projects-loading" class="project-state"><span class="loading-dot" aria-hidden="true"></span><p>Getting your projects ready…</p></div>
+          <div id="projects-error" class="project-state" role="alert" hidden><h3>Projects couldn’t load.</h3><p>Check your connection, then try again.</p><button id="retry-projects" type="button" class="button button-secondary">Try again</button></div>
+          <div id="projects-empty" class="project-state" hidden><h3 id="projects-empty-title">No projects yet.</h3><p id="projects-empty-message">Your available projects will appear here.</p></div>
+          <div id="projects-table-wrap" class="project-table-wrap" role="region" aria-labelledby="projects-heading" tabindex="0" hidden>
+            <table class="project-table"><caption class="sr-only">Projects your account can access, with client, type, due date, milestone progress, and status.</caption><thead><tr><th scope="col">Project</th><th scope="col">Client</th><th scope="col">Type</th><th scope="col">Due date</th><th scope="col">Milestones</th><th scope="col">Status</th></tr></thead><tbody id="projects-body"></tbody></table>
+          </div>
+          <div id="projects-pagination" class="projects-pagination" hidden><p id="projects-page-range"></p><nav class="pagination-controls" aria-label="Project pages"><button id="projects-previous" type="button" class="button button-secondary">Previous</button><span id="projects-page-number"></span><button id="projects-next" type="button" class="button button-secondary">Next</button></nav></div>
+          <p id="project-scroll-hint" class="project-scroll-hint" hidden>Scroll across the table to see all project details.</p>
+        </section>
         <p class="workspace-footnote">Your workspace shows the projects your account has permission to access.</p>
       </section>
       <noscript><p class="noscript-message">Please enable JavaScript to sign in to Studio Desk.</p></noscript>

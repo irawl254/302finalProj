@@ -1,8 +1,8 @@
 # Studio Desk
 
-First website checkpoint for a media production and social performance tracker.
+Website checkpoint for a media production and social performance tracker.
 
-This is a static HTML, CSS, and JavaScript website connected to an existing Supabase project. No build step is required. It signs in with Supabase Auth, reads the signed-in user's application role, and displays the project count allowed by database Row Level Security.
+This is a static HTML, CSS, and JavaScript website connected to an existing Supabase project. No build step is required. It signs in with Supabase Auth, reads the signed-in user's application role, and loads the project overview allowed by database Row Level Security.
 
 ## Current features
 
@@ -13,8 +13,11 @@ This is a static HTML, CSS, and JavaScript website connected to an existing Supa
 - Separate account-manager and production-staff descriptions.
 - Loading, invalid-login, missing-role, and connection-error states.
 - Responsive layouts and keyboard-accessible controls.
+- Project table powered by `media_studio.project_performance_report`, with client, type, due date, progress, and completion status.
+- Search by project/client, type and status filters, sorting, and 10-row pages.
+- Project-loading, empty, no-match, and retry states. Project text is rendered as text rather than HTML.
 
-Project lists, project forms, and the complete dashboard are the next steps.
+Project creation forms and the complete dashboard are the next steps.
 
 ## Publish with GitHub Pages
 
@@ -31,6 +34,8 @@ Expected URL after deployment: https://irawl254.github.io/302finalProj/
 2. Sign out, then sign in with the production-staff credentials. Expect **Production staff** and **4** projects with the original sample assignments.
 3. Refresh the page and confirm that the session is restored.
 4. Sign out and try an incorrect password. Confirm an error appears and workspace data stays hidden.
+5. As manager, expect 20 projects across two table pages. As staff, expect only assigned projects (1, 6, 11, and 16 with the original samples).
+6. Try a client-name search, a Video/Photo filter, a progress filter, sorting, and clearing filters. The total project-count card should not change with table filters.
 
 Counts change when database records or assignments change. Keep actual test credentials in private grader notes, outside this repository.
 

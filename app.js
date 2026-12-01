@@ -13,6 +13,219 @@
   const workspaceError = byId("workspace-error");
   let activeSession = null;
   let renderVersion = 0;
+  let currentRole = null;
+  let projectRows = [];
+  let projectPage = 1;
+  let projectLoadVersion = 0;
+  let projectLoadState = "idle";
+  const PAGE_SIZE = 10;
+  const projectControls = ["project-search", "project-type", "project-status", "project-sort"];
+  const nameOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+  // An older cached page may load the updated script during a deployment.
+  if (!byId("projects-section")) {
+    byId("boot-message").textContent = "Your workspace has been updated. Reload the page to continue.";
+    byId("reload").hidden = false;
+    byId("reload").addEventListener("click", () => {
+      const fresh = new URL(window.location.href);
+      fresh.searchParams.set("version", "3");
+      window.location.replace(fresh.href);
+    });
+    return;
+  }
+
+  function clearProjectFilters() {
+    byId("project-search").value = "";
+    byId("project-type").value = "";
+    byId("project-status").value = "";
+    byId("project-sort").value = "due-asc";
+    projectPage = 1;
+  }
+
+  function resetProjects() {
+    projectLoadVersion += 1;
+    projectRows = [];
+    projectLoadState = "idle";
+    byId("projects-section").hidden = true;
+    byId("projects-body").replaceChildren();
+    clearProjectFilters();
+  }
+
+  function normalizedText(value) {
+    return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+  }
+
+  function progressValue(row) {
+    const value = Number(row.progress_pct);
+    return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
+  }
+
+  function projectStatus(row) {
+    if (Number(row.milestone_count) > 0 && Number(row.completed_milestones) >= Number(row.milestone_count)) return "complete";
+    return Number(row.completed_milestones) > 0 ? "in-progress" : "not-started";
+  }
+
+  function dueDateLabel(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? "")) return "—";
+    const [year, month, day] = value.split("-").map(Number);
+    return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
+      .format(new Date(year, month - 1, day));
+  }
+
+  function localToday() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }
+
+  function textElement(tag, text, className = "") {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function projectTableRow(row) {
+    const tr = document.createElement("tr");
+    const status = projectStatus(row);
+    const title = document.createElement("td");
+    title.append(textElement("span", row.title || "Untitled project", "project-title"));
+    const clientCell = textElement("td", row.business_name || "—", "project-client");
+    const type = document.createElement("td");
+    type.append(textElement("span", row.project_type || "—", `type-badge ${row.project_type === "Photo" ? "type-photo" : "type-video"}`));
+    const due = document.createElement("td");
+    const time = textElement("time", dueDateLabel(row.due_date));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(row.due_date ?? "")) time.dateTime = row.due_date;
+    due.append(time);
+    if (row.due_date && row.due_date < localToday() && status !== "complete") {
+      due.append(textElement("span", "Overdue", "due-overdue"));
+    }
+    const milestones = document.createElement("td");
+    const progressLine = document.createElement("div");
+    progressLine.className = "project-progress-line";
+    const progress = document.createElement("progress");
+    progress.max = 100;
+    progress.value = progressValue(row);
+    progress.className = status === "complete" ? "is-complete" : "";
+    progress.setAttribute("aria-label", `${row.title || "Project"} milestone progress`);
+    progress.textContent = `${Math.round(progressValue(row))}%`;
+    progressLine.append(progress, textElement("span", `${Math.round(progressValue(row))}%`));
+    milestones.append(progressLine, textElement("span", `${row.completed_milestones ?? 0} of ${row.milestone_count ?? 0} complete`, "milestone-caption"));
+    const statusCell = document.createElement("td");
+    const labels = { complete: "Complete", "in-progress": "In progress", "not-started": "Not started" };
+    statusCell.append(textElement("span", labels[status], `project-status status-${status}`));
+    tr.append(title, clientCell, type, due, milestones, statusCell);
+    return tr;
+  }
+
+  function renderProjects() {
+    const loading = projectLoadState === "loading";
+    const failed = projectLoadState === "error";
+    const ready = projectLoadState === "ready";
+    byId("projects-section").setAttribute("aria-busy", String(loading));
+    byId("projects-loading").hidden = !loading;
+    byId("projects-error").hidden = !failed;
+    byId("retry-projects").disabled = loading;
+    projectControls.forEach((id) => { byId(id).disabled = !ready; });
+    const search = normalizedText(byId("project-search").value.trim());
+    const type = byId("project-type").value;
+    const status = byId("project-status").value;
+    const sort = byId("project-sort").value;
+    const hasFilters = Boolean(search || type || status || sort !== "due-asc");
+    byId("clear-project-filters").hidden = !ready || !hasFilters;
+    if (!ready) {
+      byId("projects-body").replaceChildren();
+      byId("projects-table-wrap").hidden = true;
+      byId("projects-pagination").hidden = true;
+      byId("project-scroll-hint").hidden = true;
+      byId("projects-empty").hidden = true;
+      byId("project-results-status").textContent = failed ? "Project list unavailable" : "Loading projects…";
+      return;
+    }
+    const filtered = projectRows.filter((row) =>
+      (!search || normalizedText(`${row.title ?? ""} ${row.business_name ?? ""}`).includes(search)) &&
+      (!type || row.project_type === type) && (!status || projectStatus(row) === status));
+    filtered.sort((a, b) => {
+      let comparison;
+      if (sort === "title") comparison = nameOrder.compare(a.title || "", b.title || "");
+      else if (sort === "progress") comparison = progressValue(b) - progressValue(a);
+      else comparison = String(a.due_date || "9999-12-31").localeCompare(String(b.due_date || "9999-12-31")) * (sort === "due-desc" ? -1 : 1);
+      return comparison || nameOrder.compare(String(a.project_id), String(b.project_id));
+    });
+    const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    projectPage = Math.min(Math.max(projectPage, 1), pages);
+    const start = (projectPage - 1) * PAGE_SIZE;
+    const shown = filtered.slice(start, start + PAGE_SIZE);
+    byId("projects-body").replaceChildren(...shown.map(projectTableRow));
+    byId("project-results-status").textContent = filtered.length === projectRows.length
+      ? `${projectRows.length} ${projectRows.length === 1 ? "project" : "projects"}`
+      : `${filtered.length} of ${projectRows.length} projects`;
+    const empty = shown.length === 0;
+    byId("projects-empty").hidden = !empty;
+    byId("projects-empty-title").textContent = projectRows.length === 0 ? "No projects available yet." : "No matching projects.";
+    byId("projects-empty-message").textContent = projectRows.length === 0
+      ? "Projects will appear here when they’re available to your account."
+      : "Try a different search or clear your filters.";
+    byId("projects-table-wrap").hidden = empty;
+    byId("projects-pagination").hidden = empty;
+    byId("project-scroll-hint").hidden = empty;
+    byId("projects-page-range").textContent = `Showing ${start + 1}–${start + shown.length} of ${filtered.length}`;
+    byId("projects-page-number").textContent = `Page ${projectPage} of ${pages}`;
+    byId("projects-previous").disabled = projectPage <= 1;
+    byId("projects-next").disabled = projectPage >= pages;
+  }
+
+  async function loadProjects(sessionVersion) {
+    const request = ++projectLoadVersion;
+    projectRows = [];
+    projectPage = 1;
+    projectLoadState = "loading";
+    renderProjects();
+    try {
+      const rows = [];
+      const batchSize = 500;
+      for (let start = 0; ; start += batchSize) {
+        const { data, error } = await client.schema("media_studio")
+          .from("project_performance_report")
+          .select("project_id,title,business_name,project_type,due_date,milestone_count,completed_milestones,overdue_milestones,progress_pct,post_count")
+          .order("due_date", { ascending: true }).order("project_id", { ascending: true })
+          .range(start, start + batchSize - 1);
+        if (sessionVersion !== renderVersion || request !== projectLoadVersion) return;
+        if (error || !Array.isArray(data)) throw new Error("Project request failed");
+        rows.push(...data);
+        if (data.length < batchSize) break;
+      }
+      projectRows = rows;
+      projectLoadState = "ready";
+      byId("project-count").textContent = String(rows.length);
+      byId("project-help").textContent = currentRole === "account_manager"
+        ? "You have access to every studio project."
+        : "You have access to the projects assigned to you.";
+      renderProjects();
+    } catch {
+      if (sessionVersion !== renderVersion || request !== projectLoadVersion) return;
+      projectRows = [];
+      projectLoadState = "error";
+      byId("project-count").textContent = "—";
+      byId("project-help").textContent = "Your projects are temporarily unavailable.";
+      renderProjects();
+    }
+  }
+
+  projectControls.forEach((id) => {
+    byId(id).addEventListener(id === "project-search" ? "input" : "change", () => {
+      projectPage = 1;
+      renderProjects();
+    });
+  });
+  byId("clear-project-filters").addEventListener("click", () => { clearProjectFilters(); renderProjects(); });
+  byId("retry-projects").addEventListener("click", () => { if (activeSession) void loadProjects(renderVersion); });
+  [["projects-previous", -1], ["projects-next", 1]].forEach(([id, direction]) => {
+    byId(id).addEventListener("click", () => {
+      projectPage += direction;
+      renderProjects();
+      byId("projects-heading").scrollIntoView({ block: "start" });
+    });
+  });
 
   byId("reload").addEventListener("click", () => window.location.reload());
   byId("toggle-password").addEventListener("click", (event) => {
@@ -54,6 +267,8 @@
   function showSignedOut() {
     renderVersion += 1;
     activeSession = null;
+    currentRole = null;
+    resetProjects();
     boot.hidden = true;
     workspace.hidden = true;
     loginScreen.hidden = false;
@@ -75,6 +290,8 @@
     }
     const version = ++renderVersion;
     activeSession = session;
+    currentRole = null;
+    resetProjects();
     boot.hidden = true;
     loginScreen.hidden = true;
     workspace.hidden = false;
@@ -110,30 +327,28 @@
       }
 
       const isManager = profile.role === "account_manager";
+      currentRole = profile.role;
       byId("role-badge").textContent = isManager ? "Account manager" : "Production staff";
       byId("role-description").textContent = isManager
         ? "Your account can manage studio projects and coordinate the team’s work."
         : "Your account can view assigned projects and check off their milestones.";
       byId("workspace-description").textContent = "You’re connected and ready to work.";
 
-      // User-specific data is authorized by Supabase RLS, not these UI labels.
-      const [employee, projects] = await Promise.all([
+      byId("projects-section").hidden = false;
+      byId("projects-heading").textContent = isManager ? "All projects" : "Your assigned projects";
+      byId("projects-description").textContent = isManager
+        ? "Keep an eye on dates, milestones, and the work ahead."
+        : "The projects you’re part of, with the details you need to keep moving.";
+
+      // The reporting view enforces database RLS for the signed-in user.
+      const [employee] = await Promise.all([
         client.schema("media_studio").from("employee")
           .select("name").eq("employee_id", profile.employee_id).maybeSingle(),
-        client.schema("media_studio").from("project")
-          .select("project_id", { count: "exact", head: true }),
+        loadProjects(version),
       ]);
       if (version !== renderVersion) return;
       byId("employee-name").textContent = employee.data?.name || "Your studio account";
-      if (projects.error || projects.count === null) {
-        byId("project-help").textContent = "Your project count is temporarily unavailable.";
-        throw new Error("We couldn’t load your projects. Please try Refresh.");
-      }
-      byId("project-count").textContent = String(projects.count);
-      byId("project-help").textContent = isManager
-        ? "You have access to every studio project."
-        : "You have access to the projects assigned to you.";
-      if (employee.error) message(workspaceError, "Your projects are available, but we couldn’t load your employee name. Please try Refresh.");
+      if (employee.error) message(workspaceError, "We couldn’t load your employee name. Please try Refresh.");
     } catch (error) {
       if (version === renderVersion) {
         message(workspaceError, error.message || "We couldn’t load your workspace. Please try Refresh.");
