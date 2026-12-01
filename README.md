@@ -1,0 +1,57 @@
+# Studio Desk
+
+First website checkpoint for a media production and social performance tracker.
+
+This is a static HTML, CSS, and JavaScript website connected to an existing Supabase project. No build step is required. It signs in with Supabase Auth, reads the signed-in user's application role, and displays the project count allowed by database Row Level Security.
+
+## Current features
+
+- Email/password sign-in and sign-out.
+- Persistent sessions and a password visibility control.
+- Application-role lookup from `public.app_user_roles`.
+- Employee name and project count from the `media_studio` schema.
+- Separate account-manager and production-staff descriptions.
+- Loading, invalid-login, missing-role, and connection-error states.
+- Responsive layouts and keyboard-accessible controls.
+
+Project lists, project forms, and the complete dashboard are the next steps.
+
+## Publish with GitHub Pages
+
+1. Open this repository's **Settings → Pages**.
+2. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
+3. Choose **main** and **/ (root)**, then save.
+4. Wait for GitHub's Pages deployment to finish. The Pages settings screen displays the live URL.
+
+Expected URL after deployment: https://irawl254.github.io/302finalProj/
+
+## Test with your private grader accounts
+
+1. Sign in with the account-manager credentials saved in your private notes. Expect **Account manager** and **20** projects with the original sample data.
+2. Sign out, then sign in with the production-staff credentials. Expect **Production staff** and **4** projects with the original sample assignments.
+3. Refresh the page and confirm that the session is restored.
+4. Sign out and try an incorrect password. Confirm an error appears and workspace data stays hidden.
+
+Counts change when database records or assignments change. Keep actual test credentials in private grader notes, outside this repository.
+
+## Supabase configuration
+
+The browser's publishable key and project URL are in `config.js`. These public connection values are intended for frontend applications. Do not replace the publishable key with a secret or service-role key.
+
+The website expects the earlier database and application-role SQL to be installed. The `public` and `media_studio` schemas must be exposed through the Data API. Leave `app_private` unexposed. RLS policies must be active: client-side visibility alone does not enforce permissions.
+
+The Supabase browser SDK is pinned to version 2.120.0 and loaded from jsDelivr with a SHA-384 integrity check. If changing the SDK version, update the integrity hash as well.
+
+## Local preview
+
+Serve this folder over HTTP, for example:
+
+```sh
+python -m http.server 3000
+```
+
+Then open http://localhost:3000. Opening `index.html` directly as a `file://` URL is not the supported preview method.
+
+## Database setup scripts
+
+The existing database stays in Supabase. Publishing or updating this website does not rebuild it. Preserve the corrected database SQL separately for the course submission; the reset script deletes and recreates the project schema and should not run during website deployment.

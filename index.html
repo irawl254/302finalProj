@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content="Sign in to your media production workspace." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://lypmqhzybbbwikyotlve.supabase.co; img-src 'self' data:; base-uri 'self'; form-action 'self'; object-src 'none'" />
+    <title>Studio Desk · Sign in</title>
+    <link rel="icon" href="./logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+    <script defer src="./config.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="Studio Desk home">
+        <img src="./logo.svg" width="34" height="34" alt="" />
+        <span>studio<span class="brand-light">desk</span><span class="brand-dot">.</span></span>
+      </a>
+      <span id="header-description" class="header-description">Your production workspace</span>
+      <button id="sign-out" class="button button-secondary" type="button" hidden>Sign out</button>
+    </header>
+
+    <main>
+      <section id="boot" class="boot-state" aria-live="polite">
+        <span class="loading-dot" aria-hidden="true"></span>
+        <p id="boot-message">Connecting to your workspace…</p>
+        <button id="reload" type="button" class="button button-secondary" hidden>Reload page</button>
+      </section>
+
+      <section id="sign-in-screen" class="sign-in-layout" aria-labelledby="sign-in-title" hidden>
+        <aside class="story-panel" aria-label="About Studio Desk">
+          <div class="story-top"><span class="eyebrow">MADE FOR THE WORK BETWEEN</span><span class="corner-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M6 18 18 6M6 6h12v12" stroke="currentColor" stroke-width="1.5"/></svg></span></div>
+          <div class="story-copy">
+            <span class="story-kicker">A little less juggling.</span>
+            <h1>From first frame<br />to final post<span>.</span></h1>
+            <p>One place for the people, projects, and details that bring your creative work to life.</p>
+          </div>
+          <div class="frame-art" aria-hidden="true"><div class="frame-outer"><div class="frame-inner"><span class="frame-cross">+</span><span class="frame-label">THE BIG PICTURE</span></div></div><span class="art-caption">FOCUS ON WHAT YOU CREATE.</span></div>
+          <div class="story-bottom"><span>PLAN. CREATE. DELIVER.</span><span class="story-line" aria-hidden="true"></span><span>ALL TOGETHER.</span></div>
+        </aside>
+
+        <div class="sign-in-panel">
+          <div class="form-heading"><span class="section-label">WELCOME TO STUDIO DESK</span><h2 id="sign-in-title">Good to see you.</h2><p>Sign in to pick up where your team left off.</p></div>
+          <form id="sign-in-form">
+            <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="username" placeholder="you@yourstudio.com" required maxlength="254" aria-describedby="login-error" /></div>
+            <div class="field"><label for="password">Password</label><div class="password-input"><input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby="login-error" /><button id="toggle-password" type="button" aria-label="Show password" aria-pressed="false">Show</button></div></div>
+            <p id="login-error" class="message message-error" role="alert" hidden></p>
+            <button id="sign-in-button" type="submit" class="button button-primary">Sign in <span aria-hidden="true">→</span></button>
+            <p id="login-status" class="sr-only" role="status"></p>
+          </form>
+          <p class="access-note"><span class="access-icon" aria-hidden="true">✓</span> Use the account your team created for you.</p>
+          <div class="form-footer"><span>YOUR WORK. YOUR WORKSPACE.</span><span aria-hidden="true">✦</span></div>
+        </div>
+      </section>
+
+      <section id="workspace" class="workspace" aria-labelledby="workspace-title" hidden>
+        <div class="workspace-heading"><div><span class="section-label">YOUR WORKSPACE</span><h1 id="workspace-title">Welcome back.</h1><p id="workspace-description">Loading your account…</p></div><button id="refresh-access" type="button" class="button button-secondary">Refresh</button></div>
+        <p id="workspace-error" class="message message-error" role="alert" hidden></p>
+        <div class="workspace-grid">
+          <article class="account-card"><span class="section-label">SIGNED IN AS</span><h2 id="employee-name">Your account</h2><p id="account-email"></p><span id="role-badge" class="role-badge">Checking access…</span><p id="role-description" class="role-description"></p></article>
+          <article class="count-card"><span class="section-label">PROJECTS YOU CAN ACCESS</span><p id="project-count" class="project-count" aria-live="polite">—</p><p id="project-help">Loading your projects…</p><div class="card-bottom"><span class="status-dot" aria-hidden="true"></span> Connected to your studio</div></article>
+        </div>
+        <p class="workspace-footnote">Your workspace shows the projects your account has permission to access.</p>
+      </section>
+      <noscript><p class="noscript-message">Please enable JavaScript to sign in to Studio Desk.</p></noscript>
+    </main>
+    <footer class="site-footer"><span>Studio Desk</span><span>A place for your next great project.</span></footer>
+  </body>
+</html>
