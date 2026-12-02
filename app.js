@@ -23,12 +23,12 @@
   const nameOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
   // An older cached page may load the updated script during a deployment.
-  if (!byId("projects-section") || !byId("dashboard-section")) {
+  if (!byId("projects-section") || !byId("dashboard-section") || !byId("new-project-dialog") || !window.StudioProjectForm) {
     byId("boot-message").textContent = "Your workspace has been updated. Reload the page to continue.";
     byId("reload").hidden = false;
     byId("reload").addEventListener("click", () => {
       const fresh = new URL(window.location.href);
-      fresh.searchParams.set("version", "4");
+      fresh.searchParams.set("version", "5");
       window.location.replace(fresh.href);
     });
     return;
@@ -163,6 +163,7 @@
 
   function projectTableRow(row) {
     const tr = document.createElement("tr");
+    tr.dataset.projectId = String(row.project_id);
     const status = projectStatus(row);
     const title = document.createElement("td");
     title.append(textElement("span", row.title || "Untitled project", "project-title"));
@@ -194,7 +195,7 @@
     return tr;
   }
 
-  function renderProjects() {
+  function renderProjects(revealProjectId = null) {
     const loading = projectLoadState === "loading";
     const failed = projectLoadState === "error";
     const ready = projectLoadState === "ready";
@@ -228,6 +229,10 @@
       else comparison = String(a.due_date || "9999-12-31").localeCompare(String(b.due_date || "9999-12-31")) * (sort === "due-desc" ? -1 : 1);
       return comparison || nameOrder.compare(String(a.project_id), String(b.project_id));
     });
+    if (revealProjectId !== null) {
+      const index = filtered.findIndex((row) => String(row.project_id) === String(revealProjectId));
+      if (index >= 0) projectPage = Math.floor(index / PAGE_SIZE) + 1;
+    }
     const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     projectPage = Math.min(Math.max(projectPage, 1), pages);
     const start = (projectPage - 1) * PAGE_SIZE;
@@ -339,6 +344,33 @@
     },
   );
 
+  const projectForm = window.StudioProjectForm({
+    client,
+    getContext: () => ({ session: activeSession, role: currentRole, version: renderVersion }),
+    onCreated: async ({ projectId, title, context }) => {
+      if (context.version !== renderVersion || context.session.user.id !== activeSession?.user.id) return;
+      clearProjectFilters();
+      message(byId("project-created-notice"), `“${title}” was created with six milestones. Updating your workspace…`);
+      await loadProjects(context.version);
+      if (context.version !== renderVersion || context.session.user.id !== activeSession?.user.id) return;
+      if (projectLoadState === "ready") {
+        message(byId("project-created-notice"), `“${title}” was created with six milestones.`);
+        if (!byId("new-project-dialog").open) {
+          renderProjects(projectId);
+          const row = Array.from(byId("projects-body").children).find((item) => item.dataset.projectId === String(projectId));
+          if (row) {
+            row.classList.add("project-just-created");
+            row.tabIndex = -1;
+            row.focus({ preventScroll: true });
+            row.scrollIntoView({ block: "center" });
+          }
+        }
+      } else {
+        message(byId("project-created-notice"), `“${title}” was created. Refresh the project list to see it.`);
+      }
+    },
+  });
+
   function message(element, text = "") {
     element.textContent = text;
     element.hidden = !text;
@@ -348,6 +380,8 @@
     renderVersion += 1;
     activeSession = null;
     currentRole = null;
+    projectForm.reset();
+    message(byId("project-created-notice"));
     resetProjects();
     boot.hidden = true;
     workspace.hidden = true;
@@ -371,6 +405,8 @@
     const version = ++renderVersion;
     activeSession = session;
     currentRole = null;
+    projectForm.reset();
+    message(byId("project-created-notice"));
     resetProjects();
     boot.hidden = true;
     loginScreen.hidden = true;
@@ -408,6 +444,7 @@
 
       const isManager = profile.role === "account_manager";
       currentRole = profile.role;
+      projectForm.updateAccess();
       byId("role-badge").textContent = isManager ? "Account manager" : "Production staff";
       byId("role-description").textContent = isManager
         ? "Your account can manage studio projects and coordinate the team’s work."
@@ -494,8 +531,16 @@
   refreshButton.addEventListener("click", () => { void showSession(activeSession); });
 
   // Run database requests outside the auth callback to avoid auth-lock deadlocks.
-  client.auth.onAuthStateChange((_event, session) => {
-    window.setTimeout(() => { void showSession(session); }, 0);
+  client.auth.onAuthStateChange((event, session) => {
+    window.setTimeout(() => {
+      // A token refresh or tab-focus sign-in event must not discard an open draft.
+      if (session?.user.id === activeSession?.user.id && byId("new-project-dialog").open &&
+          ["TOKEN_REFRESHED", "SIGNED_IN", "INITIAL_SESSION"].includes(event)) {
+        activeSession = session;
+        return;
+      }
+      void showSession(session);
+    }, 0);
   });
 
   client.auth.getSession()

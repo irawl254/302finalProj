@@ -17,8 +17,15 @@ This is a static HTML, CSS, and JavaScript website connected to an existing Supa
 - Search by project/client, type and status filters, sorting, and 10-row pages.
 - Project-loading, empty, no-match, and retry states. Project text is rendered as text rather than HTML.
 - Role-aware dashboard with active projects, due-soon projects, overdue milestones, upcoming deadlines, and completion-status counts.
+- Manager-only New Project form with client selection, date validation, conditional Video/Photo details, duplicate-save protection, and automatic workspace refresh.
 
-The project creation form is the next step.
+## Enable project creation
+
+Run [`database/05_create_project.sql`](database/05_create_project.sql) in **Supabase SQL Editor** after the existing database, login-role, and access-policy setup. Run only this additive migration; do not rerun the schema-reset script. The final result should be `function_ready = true`.
+
+The migration adds a nullable request-ID column and a unique index to `media_studio.project`, then installs `public.create_studio_project`. It preserves existing projects and is safe to rerun. The function checks the application role and runs as the caller, so existing RLS still applies. It creates the project and its subtype in a single transaction; the existing trigger adds six milestones. The same open form reuses a request ID when a save is retried, so identical retries return the original project instead of creating duplicates.
+
+The web form can open before this function is installed, but saving will require the migration above.
 
 ## Publish with GitHub Pages
 
@@ -38,6 +45,20 @@ Expected URL after deployment: https://irawl254.github.io/302finalProj/
 5. As manager, expect 20 projects across two table pages. As staff, expect only assigned projects (1, 6, 11, and 16 with the original samples).
 6. Try a client-name search, a Video/Photo filter, a progress filter, sorting, and clearing filters. The total project-count card should not change with table filters.
 7. Check the dashboard as both user types. With the original sample records, the manager has 10 active projects and staff has 2. Deadline and overdue counts change with dates and data. Table filters do not change the dashboard scope.
+8. After installing the project-creation migration, sign in as manager and choose **New project**. Create a photo or video project. Confirm that it appears in the table with **0 of 6 complete**, that the total and active-project counts increase, and that the project remains after refreshing the browser.
+9. Sign in as staff and confirm that **New project** is not shown. A newly created project will not be visible to staff until an employee assignment is added.
+
+For a database check after creating a project, replace `YOUR PROJECT NAME` below:
+
+```sql
+SELECT p.project_id, p.title, p.project_type, count(m.milestone_id) AS milestone_count
+FROM media_studio.project p
+JOIN media_studio.project_milestone m ON m.project_id = p.project_id
+WHERE p.title = 'YOUR PROJECT NAME'
+GROUP BY p.project_id, p.title, p.project_type;
+```
+
+Expect six milestones for each newly created project. Project-specific milestone deadlines and employee assignments are not set by this initial form.
 
 ## Dashboard definitions
 
