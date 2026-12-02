@@ -16,8 +16,9 @@ This is a static HTML, CSS, and JavaScript website connected to an existing Supa
 - Project table powered by `media_studio.project_performance_report`, with client, type, due date, progress, and completion status.
 - Search by project/client, type and status filters, sorting, and 10-row pages.
 - Project-loading, empty, no-match, and retry states. Project text is rendered as text rather than HTML.
+- Role-aware dashboard with active projects, due-soon projects, overdue milestones, upcoming deadlines, and completion-status counts.
 
-Project creation forms and the complete dashboard are the next steps.
+The project creation form is the next step.
 
 ## Publish with GitHub Pages
 
@@ -36,6 +37,17 @@ Expected URL after deployment: https://irawl254.github.io/302finalProj/
 4. Sign out and try an incorrect password. Confirm an error appears and workspace data stays hidden.
 5. As manager, expect 20 projects across two table pages. As staff, expect only assigned projects (1, 6, 11, and 16 with the original samples).
 6. Try a client-name search, a Video/Photo filter, a progress filter, sorting, and clearing filters. The total project-count card should not change with table filters.
+7. Check the dashboard as both user types. With the original sample records, the manager has 10 active projects and staff has 2. Deadline and overdue counts change with dates and data. Table filters do not change the dashboard scope.
+
+## Dashboard definitions
+
+- **Active projects:** projects with unfinished milestones, including projects not started.
+- **Due soon:** active projects due from today through six days later, covering seven calendar dates in the viewer's local time zone. The exact date window appears below the count.
+- **Overdue milestones:** the sum of unfinished milestones past their target dates, as calculated by the PostgreSQL reporting view.
+- **Upcoming deadlines:** the next five active projects due today or later. Already-overdue projects and completed projects are excluded.
+- **Production snapshot:** project counts for Complete, In progress, and Not started, matching the table's progress labels.
+
+All dashboard calculations use the unfiltered, permission-scoped reporting-view rows. Searching or filtering the project table does not alter the dashboard totals. Loading and failures show unavailable values rather than stale counts; signing out clears the dashboard.
 
 Counts change when database records or assignments change. Keep actual test credentials in private grader notes, outside this repository.
 

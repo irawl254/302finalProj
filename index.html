@@ -8,10 +8,11 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://lypmqhzybbbwikyotlve.supabase.co; img-src 'self' data:; base-uri 'self'; form-action 'self'; object-src 'none'" />
     <title>Studio Desk · Sign in</title>
     <link rel="icon" href="./logo.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=3" />
+    <link rel="stylesheet" href="./styles.css?v=4" />
+    <link rel="stylesheet" href="./dashboard.css?v=4" />
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
     <script defer src="./config.js"></script>
-    <script defer src="./app.js?v=3"></script>
+    <script defer src="./app.js?v=4"></script>
   </head>
   <body>
     <header class="site-header">
@@ -63,6 +64,23 @@
           <article class="account-card"><span class="section-label">SIGNED IN AS</span><h2 id="employee-name">Your account</h2><p id="account-email"></p><span id="role-badge" class="role-badge">Checking access…</span><p id="role-description" class="role-description"></p></article>
           <article class="count-card"><span class="section-label">PROJECTS YOU CAN ACCESS</span><p id="project-count" class="project-count" aria-live="polite">—</p><p id="project-help">Loading your projects…</p><div class="card-bottom"><span class="status-dot" aria-hidden="true"></span> Connected to your studio</div></article>
         </div>
+        <section id="dashboard-section" class="dashboard-section" aria-labelledby="dashboard-heading" aria-busy="false" hidden>
+          <div class="dashboard-heading"><div><span class="section-label">AT A GLANCE</span><h2 id="dashboard-heading">Your dashboard</h2><p id="dashboard-scope">An overview of the projects available to your account.</p></div><p id="dashboard-date" class="dashboard-date"></p></div>
+          <p id="dashboard-status" class="sr-only" role="status" aria-live="polite"></p>
+          <div class="dashboard-metrics">
+            <article class="dashboard-metric"><span class="metric-label">Active projects</span><p id="active-project-count" class="metric-value">—</p><p>Projects with unfinished milestones.</p></article>
+            <article class="dashboard-metric"><span class="metric-label">Due soon</span><p id="due-soon-count" class="metric-value">—</p><p id="due-soon-window">Deadlines in the next seven calendar days.</p></article>
+            <article class="dashboard-metric metric-attention"><span class="metric-label">Overdue milestones</span><p id="overdue-milestone-count" class="metric-value">—</p><p>Unfinished tasks past their target dates.</p></article>
+          </div>
+          <div class="dashboard-details">
+            <article class="dashboard-detail"><div class="dashboard-detail-heading"><h3>Upcoming deadlines</h3><a href="#projects-heading">View projects <span aria-hidden="true">→</span></a></div><p class="dashboard-detail-note">The next five active-project deadlines, starting today.</p><p id="upcoming-deadlines-state" class="dashboard-state">Loading upcoming deadlines…</p><ol id="upcoming-deadlines" class="upcoming-deadlines" hidden></ol></article>
+            <article class="dashboard-detail"><div class="dashboard-detail-heading"><h3>Production snapshot</h3></div><p class="dashboard-detail-note">Project counts across each milestone progress status.</p><p id="snapshot-state" class="dashboard-state">Loading project progress…</p><div id="snapshot-breakdown" class="snapshot-breakdown" hidden>
+              <div class="snapshot-row"><div><span class="project-status status-complete">Complete</span><span id="snapshot-complete-count">—</span></div><progress id="snapshot-complete-bar" class="snapshot-bar snapshot-complete" max="1" value="0" aria-label="Completed projects"></progress></div>
+              <div class="snapshot-row"><div><span class="project-status status-in-progress">In progress</span><span id="snapshot-progress-count">—</span></div><progress id="snapshot-progress-bar" class="snapshot-bar snapshot-progress" max="1" value="0" aria-label="Projects in progress"></progress></div>
+              <div class="snapshot-row"><div><span class="project-status status-not-started">Not started</span><span id="snapshot-not-started-count">—</span></div><progress id="snapshot-not-started-bar" class="snapshot-bar snapshot-not-started" max="1" value="0" aria-label="Projects not started"></progress></div>
+            </div></article>
+          </div>
+        </section>
         <section id="projects-section" class="projects-panel" aria-labelledby="projects-heading" aria-busy="false" hidden>
           <div class="projects-heading"><div><span class="section-label">THE WORK IN MOTION</span><h2 id="projects-heading">Projects</h2><p id="projects-description">Track dates, milestones, and the work ahead.</p></div><span class="list-tag">PROJECT OVERVIEW</span></div>
           <div class="project-filters">

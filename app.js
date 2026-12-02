@@ -23,12 +23,12 @@
   const nameOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
   // An older cached page may load the updated script during a deployment.
-  if (!byId("projects-section")) {
+  if (!byId("projects-section") || !byId("dashboard-section")) {
     byId("boot-message").textContent = "Your workspace has been updated. Reload the page to continue.";
     byId("reload").hidden = false;
     byId("reload").addEventListener("click", () => {
       const fresh = new URL(window.location.href);
-      fresh.searchParams.set("version", "3");
+      fresh.searchParams.set("version", "4");
       window.location.replace(fresh.href);
     });
     return;
@@ -48,6 +48,8 @@
     projectLoadState = "idle";
     byId("projects-section").hidden = true;
     byId("projects-body").replaceChildren();
+    byId("dashboard-section").hidden = true;
+    renderDashboard();
     clearProjectFilters();
   }
 
@@ -75,6 +77,81 @@
   function localToday() {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }
+
+  function addCalendarDays(value, days) {
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(year, month - 1, day + days);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  }
+
+  function renderDashboard() {
+    const ready = projectLoadState === "ready";
+    const failed = projectLoadState === "error";
+    const today = localToday();
+    const through = addCalendarDays(today, 6);
+    byId("dashboard-section").setAttribute("aria-busy", String(projectLoadState === "loading"));
+    byId("dashboard-date").textContent = `Today · ${dueDateLabel(today)}`;
+    byId("due-soon-window").textContent = `Today through ${dueDateLabel(through)}.`;
+    byId("upcoming-deadlines").replaceChildren();
+    byId("upcoming-deadlines").hidden = true;
+    byId("snapshot-breakdown").hidden = !ready;
+    byId("snapshot-state").hidden = ready;
+    byId("upcoming-deadlines-state").hidden = false;
+    if (!ready) {
+      ["active-project-count", "due-soon-count", "overdue-milestone-count", "snapshot-complete-count", "snapshot-progress-count", "snapshot-not-started-count"]
+        .forEach((id) => { byId(id).textContent = "—"; });
+      ["complete", "progress", "not-started"].forEach((id) => {
+        const bar = byId(`snapshot-${id}-bar`);
+        bar.max = 1;
+        bar.value = 0;
+        bar.setAttribute("aria-valuetext", "Unavailable");
+      });
+      byId("snapshot-state").textContent = failed ? "Summary unavailable. Refresh your workspace to try again." : "Loading project progress…";
+      byId("upcoming-deadlines-state").textContent = failed ? "Deadlines couldn’t load. Refresh your workspace to try again." : "Loading upcoming deadlines…";
+      byId("dashboard-status").textContent = failed ? "Dashboard unavailable." : "Loading dashboard.";
+      return;
+    }
+
+    const counts = { complete: 0, "in-progress": 0, "not-started": 0 };
+    const active = projectRows.filter((row) => projectStatus(row) !== "complete");
+    projectRows.forEach((row) => { counts[projectStatus(row)] += 1; });
+    const upcoming = active.filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.due_date ?? "") && row.due_date >= today)
+      .sort((a, b) => a.due_date.localeCompare(b.due_date) || nameOrder.compare(String(a.project_id), String(b.project_id)));
+    const dueSoon = upcoming.filter((row) => row.due_date <= through).length;
+    const overdue = projectRows.reduce((total, row) => {
+      const count = Number(row.overdue_milestones);
+      return total + (Number.isFinite(count) ? Math.max(0, count) : 0);
+    }, 0);
+    byId("active-project-count").textContent = String(active.length);
+    byId("due-soon-count").textContent = String(dueSoon);
+    byId("overdue-milestone-count").textContent = String(overdue);
+
+    [["complete", "complete"], ["in-progress", "progress"], ["not-started", "not-started"]].forEach(([status, id]) => {
+      byId(`snapshot-${id}-count`).textContent = String(counts[status]);
+      const bar = byId(`snapshot-${id}-bar`);
+      bar.max = Math.max(1, projectRows.length);
+      bar.value = counts[status];
+      bar.setAttribute("aria-valuetext", `${counts[status]} of ${projectRows.length} projects`);
+    });
+    if (upcoming.length) {
+      const items = upcoming.slice(0, 5).map((row) => {
+        const item = document.createElement("li");
+        const details = document.createElement("div");
+        details.append(textElement("span", row.title || "Untitled project", "deadline-title"),
+          textElement("span", `${row.business_name || "Client"} · ${row.project_type || "Project"}`, "deadline-meta"));
+        const time = textElement("time", row.due_date === today ? "Today" : dueDateLabel(row.due_date), `deadline-date${row.due_date === today ? " deadline-today" : ""}`);
+        time.dateTime = row.due_date;
+        item.append(details, time);
+        return item;
+      });
+      byId("upcoming-deadlines").replaceChildren(...items);
+      byId("upcoming-deadlines").hidden = false;
+      byId("upcoming-deadlines-state").hidden = true;
+    } else {
+      byId("upcoming-deadlines-state").textContent = "No upcoming project deadlines. Active projects due today or later will appear here.";
+    }
+    byId("dashboard-status").textContent = `${projectRows.length} accessible projects, ${active.length} active projects, ${overdue} overdue milestones.`;
   }
 
   function textElement(tag, text, className = "") {
@@ -180,6 +257,7 @@
     projectPage = 1;
     projectLoadState = "loading";
     renderProjects();
+    renderDashboard();
     try {
       const rows = [];
       const batchSize = 500;
@@ -201,6 +279,7 @@
         ? "You have access to every studio project."
         : "You have access to the projects assigned to you.";
       renderProjects();
+      renderDashboard();
     } catch {
       if (sessionVersion !== renderVersion || request !== projectLoadVersion) return;
       projectRows = [];
@@ -208,6 +287,7 @@
       byId("project-count").textContent = "—";
       byId("project-help").textContent = "Your projects are temporarily unavailable.";
       renderProjects();
+      renderDashboard();
     }
   }
 
@@ -335,6 +415,11 @@
       byId("workspace-description").textContent = "You’re connected and ready to work.";
 
       byId("projects-section").hidden = false;
+      byId("dashboard-section").hidden = false;
+      byId("dashboard-heading").textContent = isManager ? "Studio dashboard" : "Your production dashboard";
+      byId("dashboard-scope").textContent = isManager
+        ? "Across all projects in your studio."
+        : "Across the projects assigned to you.";
       byId("projects-heading").textContent = isManager ? "All projects" : "Your assigned projects";
       byId("projects-description").textContent = isManager
         ? "Keep an eye on dates, milestones, and the work ahead."
