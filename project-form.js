@@ -178,7 +178,7 @@
       row.className = "assignment-row";
       const employeeSelect = document.createElement("select");
       employeeSelect.setAttribute("aria-label", "Employee");
-      employeeSelect.required = true;
+      employeeSelect.required = false;
       const emptyEmployee = document.createElement("option");
       emptyEmployee.value = "";
       emptyEmployee.textContent = "Choose an employee";
@@ -191,7 +191,7 @@
       });
       const roleSelect = document.createElement("select");
       roleSelect.setAttribute("aria-label", "Project role");
-      roleSelect.required = true;
+      roleSelect.required = false;
       roleSelect.disabled = true;
       const remove = document.createElement("button");
       remove.type = "button";
@@ -232,6 +232,8 @@
       employeeVersion += 1;
       clientsLoading = false;
       employeesLoading = false;
+      clientsReady = false;
+      employeesReady = false;
       requestId = null;
       newClientMode = false;
       if (dialog.open) dialog.close();
