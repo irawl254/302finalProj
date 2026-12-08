@@ -56,3 +56,18 @@
   .dashboard-detail-heading h3 { font-size: 14px; }
   .dashboard-detail-heading a { font-size: 9px; }
 }
+
+
+.task-tabs{display:flex;gap:8px;margin-top:20px;border-bottom:1px solid #e9edf3}
+.task-tab{border:0;border-bottom:2px solid transparent;background:transparent;color:#7b8798;padding:11px 13px 10px;font:inherit;font-size:11px;font-weight:600}
+.task-tab[aria-selected="true"]{color:#3154bf;border-bottom-color:#315bec}
+.task-tab span{font-weight:500;color:#99a2af}
+.task-tab:focus-visible{outline-offset:2px}
+#upcoming-panel,#overdue-panel{min-height:120px}
+.dashboard-detail .dashboard-state{padding:22px 0 12px}
+.upcoming-deadlines li{display:block;padding:0;border-bottom:1px solid #edf0f5}
+.deadline-open{display:flex;width:100%;justify-content:space-between;align-items:center;gap:14px;padding:13px 0;border:0;background:transparent;text-align:left}
+.deadline-open:hover .deadline-title{text-decoration:underline;color:#3154bf}
+.deadline-details{min-width:0}
+.deadline-date{flex-shrink:0}
+@media(max-width:580px){.task-tab{padding-left:10px;padding-right:10px}.deadline-open{gap:8px}}
