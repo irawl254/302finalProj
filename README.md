@@ -9,7 +9,7 @@ This is a static HTML, CSS, and JavaScript website connected to an existing Supa
 - Email/password sign-in and sign-out.
 - Persistent sessions stored under an application-specific key, plus a password visibility control.
 - Application-role lookup from `public.app_user_roles`.
-- Employee name and project count from the `media_studio` schema.
+- Employee name and role status from the `media_studio` schema.
 - Separate account-manager and production-staff descriptions.
 - Loading, invalid-login, missing-role, and connection-error states.
 - Responsive layouts and keyboard-accessible controls.
@@ -17,15 +17,18 @@ This is a static HTML, CSS, and JavaScript website connected to an existing Supa
 - Search by project/client, type and status filters, sorting, and 10-row pages.
 - Project-loading, empty, no-match, and retry states. Project text is rendered as text rather than HTML.
 - Role-aware dashboard with active projects, due-soon projects, overdue milestones, upcoming deadlines, and completion-status counts.
-- Manager-only New Project form with client selection, date validation, conditional Video/Photo details, duplicate-save protection, and automatic workspace refresh.
+- Manager-only project creation with alphabetical client selection, a new-client option, employee and role assignments, date validation, conditional Video/Photo details, duplicate-save protection, and automatic workspace refresh.
+- Clickable project checklists with milestone completion for both roles, plus manager-only milestone editing and new milestone entry.
+- Task tabs for upcoming project deadlines and individual overdue milestones, with shortcuts into each project checklist.
+- Production stage labels (Filmed / shot, Edited, and Posted) that follow the corresponding completed checklist milestones.
 
 ## Enable project creation
 
-Run [`database/05_create_project.sql`](database/05_create_project.sql) in **Supabase SQL Editor** after the existing database, login-role, and access-policy setup. Run only this additive migration; do not rerun the schema-reset script. The final result should be `function_ready = true`.
+Run [`database/05_create_project.sql`](database/05_create_project.sql) in **Supabase SQL Editor** after the existing database, login-role, and access-policy setup. Then run [`database/06_project_workflow.sql`](database/06_project_workflow.sql). Run these additive migrations in order; do not rerun the schema-reset script. Each should finish with `function_ready = true`.
 
-The migration adds a nullable request-ID column and a unique index to `media_studio.project`, then installs `public.create_studio_project`. It preserves existing projects and is safe to rerun. The function checks the application role and runs as the caller, so existing RLS still applies. It creates the project and its subtype in a single transaction; the existing trigger adds six milestones. The same open form reuses a request ID when a save is retried, so identical retries return the original project instead of creating duplicates.
+The first migration adds a nullable request-ID column and installs `public.create_studio_project`. The second adds `public.create_studio_project_with_team`, which can create a client, project, subtype, and employee assignments in one transaction. Both preserve existing projects and are safe to rerun. The functions check the application role and run as the caller, so existing RLS still applies. The project trigger adds six starting milestones. Retried saves reuse a request ID to avoid duplicate projects.
 
-The web form can open before this function is installed, but saving will require the migration above.
+The web form can open before these functions are installed, but saving requires both migrations.
 
 ## Publish with GitHub Pages
 
@@ -42,10 +45,10 @@ Expected URL after deployment: https://irawl254.github.io/302finalProj/
 2. Sign out, then sign in with the production-staff credentials. Expect **Production staff** and **4** projects with the original sample assignments.
 3. Refresh the page and confirm that the session is restored.
 4. Sign out and try an incorrect password. Confirm an error appears and workspace data stays hidden.
-5. As manager, expect 20 projects across two table pages. As staff, expect only assigned projects (1, 6, 11, and 16 with the original samples).
-6. Try a client-name search, a Video/Photo filter, a progress filter, sorting, and clearing filters. The total project-count card should not change with table filters.
+5. As manager, expect 20 projects across two table pages. As staff, expect only assigned projects (1, 6, 11, and 16 with the original samples). Click a project name and check off an assigned project's milestone. Staff can complete milestones, but only managers can edit or add them.
+6. Try a client-name search, a Video/Photo filter, a progress filter, sorting, and clearing filters. The project list and dashboard should remain correctly scoped while table filters change.
 7. Check the dashboard as both user types. With the original sample records, the manager has 10 active projects and staff has 2. Deadline and overdue counts change with dates and data. Table filters do not change the dashboard scope.
-8. After installing the project-creation migration, sign in as manager and choose **New project**. Create a photo or video project. Confirm that it appears in the table with **0 of 6 complete**, that the total and active-project counts increase, and that the project remains after refreshing the browser.
+8. After installing both project-creation migrations, sign in as manager and choose **New project**. Choose an existing client or add a new client, then add employee-role assignments. Create a photo or video project. Confirm it appears in the table with its starting checklist and team assignments, and remains after refreshing the browser. Click the project name to check off a milestone and confirm its percentage and stage update. As manager, edit a milestone and add one.
 9. Sign in as staff and confirm that **New project** is not shown. A newly created project will not be visible to staff until an employee assignment is added.
 
 For a database check after creating a project, replace `YOUR PROJECT NAME` below:
@@ -58,7 +61,7 @@ WHERE p.title = 'YOUR PROJECT NAME'
 GROUP BY p.project_id, p.title, p.project_type;
 ```
 
-Expect six milestones for each newly created project. Project-specific milestone deadlines and employee assignments are not set by this initial form.
+Expect six milestones for each newly created project. New-project creation can include employee-role assignments. Managers can set or change milestone deadlines in the project checklist.
 
 ## Dashboard definitions
 
@@ -68,7 +71,7 @@ Expect six milestones for each newly created project. Project-specific milestone
 - **Upcoming deadlines:** the next five active projects due today or later. Already-overdue projects and completed projects are excluded.
 - **Production snapshot:** project counts for Complete, In progress, and Not started, matching the table's progress labels.
 
-All dashboard calculations use the unfiltered, permission-scoped reporting-view rows. Searching or filtering the project table does not alter the dashboard totals. Loading and failures show unavailable values rather than stale counts; signing out clears the dashboard.
+Dashboard calculations use unfiltered, permission-scoped project and milestone rows. Searching or filtering the project table does not alter the dashboard totals. Loading and failures show unavailable values rather than stale counts; signing out clears the dashboard.
 
 Counts change when database records or assignments change. Keep actual test credentials in private grader notes, outside this repository.
 

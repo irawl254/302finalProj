@@ -18,17 +18,21 @@
   let projectPage = 1;
   let projectLoadVersion = 0;
   let projectLoadState = "idle";
+  let taskTab = "upcoming";
+  let selectedProjectId = null;
+  let milestoneMutation = false;
+  let editingMilestoneId = null;
   const PAGE_SIZE = 10;
   const projectControls = ["project-search", "project-type", "project-status", "project-sort"];
   const nameOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
   // An older cached page may load the updated script during a deployment.
-  if (!byId("projects-section") || !byId("dashboard-section") || !byId("new-project-dialog") || !window.StudioProjectForm) {
+  if (!byId("projects-section") || !byId("dashboard-section") || !byId("new-project-dialog") || !byId("project-detail-dialog") || !window.StudioProjectForm) {
     byId("boot-message").textContent = "Your workspace has been updated. Reload the page to continue.";
     byId("reload").hidden = false;
     byId("reload").addEventListener("click", () => {
       const fresh = new URL(window.location.href);
-      fresh.searchParams.set("version", "5");
+      fresh.searchParams.set("version", "6");
       window.location.replace(fresh.href);
     });
     return;
@@ -49,6 +53,8 @@
     byId("projects-section").hidden = true;
     byId("projects-body").replaceChildren();
     byId("dashboard-section").hidden = true;
+    if (byId("project-detail-dialog").open) byId("project-detail-dialog").close();
+    selectedProjectId = null;
     renderDashboard();
     clearProjectFilters();
   }
@@ -62,9 +68,20 @@
     return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
   }
 
-  function projectStatus(row) {
+  function projectProgressStatus(row) {
     if (Number(row.milestone_count) > 0 && Number(row.completed_milestones) >= Number(row.milestone_count)) return "complete";
     return Number(row.completed_milestones) > 0 ? "in-progress" : "not-started";
+  }
+
+  function projectStage(row) {
+    const completed = new Set((row.milestones || []).filter((milestone) => Boolean(milestone.completed_at)).map((milestone) => Number(milestone.sequence_number)));
+    if (completed.has(6)) return { key: "posted", label: "Posted" };
+    if (completed.has(4)) return { key: "edited", label: "Edited" };
+    if (completed.has(3)) return { key: "filmed", label: "Filmed / shot" };
+    const progress = projectProgressStatus(row);
+    if (progress === "complete") return { key: "complete", label: "Complete" };
+    if (progress === "in-progress") return { key: "in-progress", label: "In progress" };
+    return { key: "not-started", label: "Not started" };
   }
 
   function dueDateLabel(value) {
@@ -85,73 +102,102 @@
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   }
 
+  function setTaskTab(name) {
+    taskTab = name === "overdue" ? "overdue" : "upcoming";
+    const upcoming = taskTab === "upcoming";
+    byId("upcoming-tab").setAttribute("aria-selected", String(upcoming));
+    byId("upcoming-tab").tabIndex = upcoming ? 0 : -1;
+    byId("overdue-tab").setAttribute("aria-selected", String(!upcoming));
+    byId("overdue-tab").tabIndex = upcoming ? -1 : 0;
+    byId("upcoming-panel").hidden = !upcoming;
+    byId("overdue-panel").hidden = upcoming;
+  }
+
+  function taskItem(row, milestone = null) {
+    const item = document.createElement("li");
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "deadline-open";
+    open.dataset.projectOpen = String(row.project_id);
+    const details = document.createElement("span");
+    details.className = "deadline-details";
+    details.append(
+      textElement("span", milestone ? (milestone.name || "Milestone") : (row.title || "Untitled project"), "deadline-title"),
+      textElement("span", milestone ? (row.title || "Project") + " · " + (row.business_name || "Client") : (row.business_name || "Client") + " · " + (row.project_type || "Project"), "deadline-meta"),
+    );
+    const dateValue = milestone ? milestone.target_date : row.due_date;
+    const label = dateValue === localToday() ? "Today" : dueDateLabel(dateValue);
+    const time = textElement("time", label, "deadline-date" + (dateValue === localToday() ? " deadline-today" : ""));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateValue || "")) time.dateTime = dateValue;
+    open.append(details, time);
+    item.append(open);
+    return item;
+  }
+
   function renderDashboard() {
     const ready = projectLoadState === "ready";
     const failed = projectLoadState === "error";
     const today = localToday();
     const through = addCalendarDays(today, 6);
     byId("dashboard-section").setAttribute("aria-busy", String(projectLoadState === "loading"));
-    byId("dashboard-date").textContent = `Today · ${dueDateLabel(today)}`;
-    byId("due-soon-window").textContent = `Today through ${dueDateLabel(through)}.`;
+    byId("dashboard-date").textContent = "Today · " + dueDateLabel(today);
+    byId("due-soon-window").textContent = "Today through " + dueDateLabel(through) + ".";
     byId("upcoming-deadlines").replaceChildren();
+    byId("overdue-tasks").replaceChildren();
     byId("upcoming-deadlines").hidden = true;
+    byId("overdue-tasks").hidden = true;
     byId("snapshot-breakdown").hidden = !ready;
     byId("snapshot-state").hidden = ready;
     byId("upcoming-deadlines-state").hidden = false;
+    byId("overdue-tasks-state").hidden = false;
+    byId("upcoming-task-count").textContent = "";
+    byId("overdue-task-count").textContent = "";
     if (!ready) {
-      ["active-project-count", "due-soon-count", "overdue-milestone-count", "snapshot-complete-count", "snapshot-progress-count", "snapshot-not-started-count"]
-        .forEach((id) => { byId(id).textContent = "—"; });
+      ["active-project-count", "due-soon-count", "overdue-milestone-count", "snapshot-complete-count", "snapshot-progress-count", "snapshot-not-started-count"].forEach((id) => { byId(id).textContent = "—"; });
       ["complete", "progress", "not-started"].forEach((id) => {
-        const bar = byId(`snapshot-${id}-bar`);
-        bar.max = 1;
-        bar.value = 0;
-        bar.setAttribute("aria-valuetext", "Unavailable");
+        const bar = byId("snapshot-" + id + "-bar");
+        bar.max = 1; bar.value = 0; bar.setAttribute("aria-valuetext", "Unavailable");
       });
       byId("snapshot-state").textContent = failed ? "Summary unavailable. Refresh your workspace to try again." : "Loading project progress…";
       byId("upcoming-deadlines-state").textContent = failed ? "Deadlines couldn’t load. Refresh your workspace to try again." : "Loading upcoming deadlines…";
+      byId("overdue-tasks-state").textContent = failed ? "Overdue tasks couldn’t load. Refresh your workspace to try again." : "Loading overdue tasks…";
       byId("dashboard-status").textContent = failed ? "Dashboard unavailable." : "Loading dashboard.";
+      setTaskTab(taskTab);
       return;
     }
 
     const counts = { complete: 0, "in-progress": 0, "not-started": 0 };
-    const active = projectRows.filter((row) => projectStatus(row) !== "complete");
-    projectRows.forEach((row) => { counts[projectStatus(row)] += 1; });
-    const upcoming = active.filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.due_date ?? "") && row.due_date >= today)
-      .sort((a, b) => a.due_date.localeCompare(b.due_date) || nameOrder.compare(String(a.project_id), String(b.project_id)));
+    const active = projectRows.filter((row) => projectProgressStatus(row) !== "complete");
+    projectRows.forEach((row) => { counts[projectProgressStatus(row)] += 1; });
+    const upcoming = active.filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.due_date || "") && row.due_date >= today)
+      .sort((x, y) => x.due_date.localeCompare(y.due_date) || nameOrder.compare(String(x.project_id), String(y.project_id)));
     const dueSoon = upcoming.filter((row) => row.due_date <= through).length;
-    const overdue = projectRows.reduce((total, row) => {
-      const count = Number(row.overdue_milestones);
-      return total + (Number.isFinite(count) ? Math.max(0, count) : 0);
-    }, 0);
+    const overdueTasks = projectRows.flatMap((row) => (row.milestones || [])
+      .filter((milestone) => !milestone.completed_at && /^\d{4}-\d{2}-\d{2}$/.test(milestone.target_date || "") && milestone.target_date < today)
+      .map((milestone) => ({ row, milestone })))
+      .sort((x, y) => x.milestone.target_date.localeCompare(y.milestone.target_date) || nameOrder.compare(x.row.title || "", y.row.title || "") || Number(x.milestone.sequence_number) - Number(y.milestone.sequence_number));
+    const overdue = overdueTasks.length;
     byId("active-project-count").textContent = String(active.length);
     byId("due-soon-count").textContent = String(dueSoon);
     byId("overdue-milestone-count").textContent = String(overdue);
-
     [["complete", "complete"], ["in-progress", "progress"], ["not-started", "not-started"]].forEach(([status, id]) => {
-      byId(`snapshot-${id}-count`).textContent = String(counts[status]);
-      const bar = byId(`snapshot-${id}-bar`);
-      bar.max = Math.max(1, projectRows.length);
-      bar.value = counts[status];
-      bar.setAttribute("aria-valuetext", `${counts[status]} of ${projectRows.length} projects`);
+      byId("snapshot-" + id + "-count").textContent = String(counts[status]);
+      const bar = byId("snapshot-" + id + "-bar");
+      bar.max = Math.max(1, projectRows.length); bar.value = counts[status];
+      bar.setAttribute("aria-valuetext", counts[status] + " of " + projectRows.length + " projects");
     });
+    byId("upcoming-task-count").textContent = " (" + upcoming.length + ")";
     if (upcoming.length) {
-      const items = upcoming.slice(0, 5).map((row) => {
-        const item = document.createElement("li");
-        const details = document.createElement("div");
-        details.append(textElement("span", row.title || "Untitled project", "deadline-title"),
-          textElement("span", `${row.business_name || "Client"} · ${row.project_type || "Project"}`, "deadline-meta"));
-        const time = textElement("time", row.due_date === today ? "Today" : dueDateLabel(row.due_date), `deadline-date${row.due_date === today ? " deadline-today" : ""}`);
-        time.dateTime = row.due_date;
-        item.append(details, time);
-        return item;
-      });
-      byId("upcoming-deadlines").replaceChildren(...items);
-      byId("upcoming-deadlines").hidden = false;
-      byId("upcoming-deadlines-state").hidden = true;
-    } else {
-      byId("upcoming-deadlines-state").textContent = "No upcoming project deadlines. Active projects due today or later will appear here.";
-    }
-    byId("dashboard-status").textContent = `${projectRows.length} accessible projects, ${active.length} active projects, ${overdue} overdue milestones.`;
+      byId("upcoming-deadlines").replaceChildren(...upcoming.slice(0, 5).map((row) => taskItem(row)));
+      byId("upcoming-deadlines").hidden = false; byId("upcoming-deadlines-state").hidden = true;
+    } else byId("upcoming-deadlines-state").textContent = "No upcoming project deadlines. Active projects due today or later will appear here.";
+    byId("overdue-task-count").textContent = " (" + overdueTasks.length + ")";
+    if (overdueTasks.length) {
+      byId("overdue-tasks").replaceChildren(...overdueTasks.slice(0, 8).map(({ row, milestone }) => taskItem(row, milestone)));
+      byId("overdue-tasks").hidden = false; byId("overdue-tasks-state").hidden = true;
+    } else byId("overdue-tasks-state").textContent = "No overdue milestones. Unfinished tasks past their target dates will appear here.";
+    byId("dashboard-status").textContent = active.length + " active projects and " + overdue + " overdue milestones.";
+    setTaskTab(taskTab);
   }
 
   function textElement(tag, text, className = "") {
@@ -164,33 +210,30 @@
   function projectTableRow(row) {
     const tr = document.createElement("tr");
     tr.dataset.projectId = String(row.project_id);
-    const status = projectStatus(row);
+    const stage = projectStage(row);
     const title = document.createElement("td");
-    title.append(textElement("span", row.title || "Untitled project", "project-title"));
+    const open = document.createElement("button");
+    open.type = "button"; open.className = "project-open-button"; open.dataset.projectOpen = String(row.project_id);
+    open.append(textElement("span", row.title || "Untitled project", "project-title"), textElement("span", "Open checklist", "project-open-hint"));
+    title.append(open);
     const clientCell = textElement("td", row.business_name || "—", "project-client");
     const type = document.createElement("td");
-    type.append(textElement("span", row.project_type || "—", `type-badge ${row.project_type === "Photo" ? "type-photo" : "type-video"}`));
+    type.append(textElement("span", row.project_type || "—", "type-badge " + (row.project_type === "Photo" ? "type-photo" : "type-video")));
     const due = document.createElement("td");
     const time = textElement("time", dueDateLabel(row.due_date));
-    if (/^\d{4}-\d{2}-\d{2}$/.test(row.due_date ?? "")) time.dateTime = row.due_date;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(row.due_date || "")) time.dateTime = row.due_date;
     due.append(time);
-    if (row.due_date && row.due_date < localToday() && status !== "complete") {
-      due.append(textElement("span", "Overdue", "due-overdue"));
-    }
+    if (row.due_date && row.due_date < localToday() && projectProgressStatus(row) !== "complete") due.append(textElement("span", "Overdue", "due-overdue"));
     const milestones = document.createElement("td");
-    const progressLine = document.createElement("div");
-    progressLine.className = "project-progress-line";
+    const progressLine = document.createElement("div"); progressLine.className = "project-progress-line";
     const progress = document.createElement("progress");
-    progress.max = 100;
-    progress.value = progressValue(row);
-    progress.className = status === "complete" ? "is-complete" : "";
-    progress.setAttribute("aria-label", `${row.title || "Project"} milestone progress`);
-    progress.textContent = `${Math.round(progressValue(row))}%`;
-    progressLine.append(progress, textElement("span", `${Math.round(progressValue(row))}%`));
-    milestones.append(progressLine, textElement("span", `${row.completed_milestones ?? 0} of ${row.milestone_count ?? 0} complete`, "milestone-caption"));
+    progress.max = 100; progress.value = progressValue(row); progress.className = stage.key === "complete" ? "is-complete" : "";
+    progress.setAttribute("aria-label", (row.title || "Project") + " milestone progress");
+    progress.textContent = Math.round(progressValue(row)) + "%";
+    progressLine.append(progress, textElement("span", Math.round(progressValue(row)) + "%"));
+    milestones.append(progressLine, textElement("span", (row.completed_milestones || 0) + " of " + (row.milestone_count || 0) + " complete", "milestone-caption"));
     const statusCell = document.createElement("td");
-    const labels = { complete: "Complete", "in-progress": "In progress", "not-started": "Not started" };
-    statusCell.append(textElement("span", labels[status], `project-status status-${status}`));
+    statusCell.append(textElement("span", stage.label, "project-status status-" + stage.key));
     tr.append(title, clientCell, type, due, milestones, statusCell);
     return tr;
   }
@@ -221,7 +264,7 @@
     }
     const filtered = projectRows.filter((row) =>
       (!search || normalizedText(`${row.title ?? ""} ${row.business_name ?? ""}`).includes(search)) &&
-      (!type || row.project_type === type) && (!status || projectStatus(row) === status));
+      (!type || row.project_type === type) && (!status || projectStage(row).key === status));
     filtered.sort((a, b) => {
       let comparison;
       if (sort === "title") comparison = nameOrder.compare(a.title || "", b.title || "");
@@ -277,20 +320,33 @@
         rows.push(...data);
         if (data.length < batchSize) break;
       }
+      const milestones = [];
+      for (let start = 0; ; start += batchSize) {
+        const { data, error } = await client.schema("media_studio").from("project_milestone")
+          .select("milestone_id,project_id,name,sequence_number,target_date,completed_at")
+          .order("project_id", { ascending: true }).order("sequence_number", { ascending: true })
+          .range(start, start + batchSize - 1);
+        if (sessionVersion !== renderVersion || request !== projectLoadVersion) return;
+        if (error || !Array.isArray(data)) throw new Error("Milestone request failed");
+        milestones.push(...data);
+        if (data.length < batchSize) break;
+      }
+      const byProject = new Map();
+      milestones.forEach((milestone) => {
+        const key = String(milestone.project_id);
+        if (!byProject.has(key)) byProject.set(key, []);
+        byProject.get(key).push(milestone);
+      });
+      rows.forEach((row) => { row.milestones = byProject.get(String(row.project_id)) || []; });
       projectRows = rows;
       projectLoadState = "ready";
-      byId("project-count").textContent = String(rows.length);
-      byId("project-help").textContent = currentRole === "account_manager"
-        ? "You have access to every studio project."
-        : "You have access to the projects assigned to you.";
       renderProjects();
       renderDashboard();
+      if (selectedProjectId !== null && byId("project-detail-dialog").open) renderProjectDetails(selectedProjectId);
     } catch {
       if (sessionVersion !== renderVersion || request !== projectLoadVersion) return;
       projectRows = [];
       projectLoadState = "error";
-      byId("project-count").textContent = "—";
-      byId("project-help").textContent = "Your projects are temporarily unavailable.";
       renderProjects();
       renderDashboard();
     }
@@ -320,6 +376,207 @@
     event.currentTarget.textContent = reveal ? "Hide" : "Show";
     event.currentTarget.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
     event.currentTarget.setAttribute("aria-pressed", String(reveal));
+  });
+
+  function resetMilestoneEditor() {
+    editingMilestoneId = null;
+    byId("milestone-editor").reset();
+    byId("milestone-name").setCustomValidity("");
+    byId("milestone-editor").hidden = true;
+    byId("add-milestone").hidden = currentRole !== "account_manager";
+    byId("milestone-editor-heading").textContent = "Add milestone";
+    byId("save-milestone").textContent = "Save milestone";
+  }
+
+  function renderProjectDetails(projectId) {
+    const row = projectRows.find((item) => String(item.project_id) === String(projectId));
+    if (!row) {
+      byId("project-detail-status").textContent = "Project details are unavailable. Refresh your workspace and try again.";
+      return;
+    }
+    const stage = projectStage(row);
+    byId("project-detail-title").textContent = row.title || "Untitled project";
+    byId("project-detail-summary").textContent = (row.business_name || "Client") + " · " + (row.project_type || "Project")
+      + " · " + stage.label + " · " + Math.round(progressValue(row)) + "% complete";
+    const list = byId("project-milestones");
+    const items = (row.milestones || []).map((milestone) => {
+      const item = document.createElement("li");
+      item.className = "milestone-item";
+      const label = document.createElement("label");
+      label.className = "milestone-check";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = Boolean(milestone.completed_at);
+      checkbox.disabled = milestoneMutation;
+      checkbox.dataset.milestoneComplete = String(milestone.milestone_id);
+      const name = textElement("span", milestone.name || "Milestone", "milestone-name");
+      label.append(checkbox, name);
+      item.append(label);
+      if (milestone.target_date) {
+        const due = document.createElement("time");
+        due.className = milestone.target_date < localToday() && !milestone.completed_at ? "milestone-due milestone-overdue" : "milestone-due";
+        due.textContent = dueDateLabel(milestone.target_date);
+        due.dateTime = milestone.target_date;
+        item.append(due);
+      } else {
+        item.append(textElement("span", "No due date", "milestone-due"));
+      }
+      if (currentRole === "account_manager") {
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "text-button milestone-edit";
+        edit.textContent = "Edit";
+        edit.dataset.milestoneEdit = String(milestone.milestone_id);
+        item.append(edit);
+      }
+      return item;
+    });
+    if (!items.length) items.push(textElement("li", "There are no milestones for this project yet.", "milestone-empty"));
+    list.replaceChildren(...items);
+    byId("milestone-editor-help").textContent = currentRole === "account_manager"
+      ? "Check a milestone to update its completion and the project progress."
+      : "Check off the milestones as you complete them. Project progress updates automatically.";
+    byId("add-milestone").hidden = currentRole !== "account_manager" || !byId("milestone-editor").hidden;
+  }
+
+  function openProjectDetails(projectId) {
+    const row = projectRows.find((item) => String(item.project_id) === String(projectId));
+    if (!row) return;
+    selectedProjectId = String(projectId);
+    byId("project-detail-status").textContent = "";
+    resetMilestoneEditor();
+    renderProjectDetails(selectedProjectId);
+    if (!byId("project-detail-dialog").open) byId("project-detail-dialog").showModal();
+  }
+
+  function editMilestone(milestoneId) {
+    if (currentRole !== "account_manager") return;
+    const row = projectRows.find((item) => String(item.project_id) === String(selectedProjectId));
+    const milestone = row?.milestones?.find((item) => String(item.milestone_id) === String(milestoneId));
+    if (!milestone) return;
+    editingMilestoneId = String(milestoneId);
+    byId("milestone-editor-heading").textContent = "Edit milestone";
+    byId("milestone-name").value = milestone.name || "";
+    byId("milestone-target-date").value = milestone.target_date || "";
+    byId("save-milestone").textContent = "Save changes";
+    byId("milestone-editor").hidden = false;
+    byId("add-milestone").hidden = true;
+    byId("milestone-name").focus();
+  }
+
+  async function refreshProjectDetails(statusText = "") {
+    const projectId = selectedProjectId;
+    if (!activeSession) return;
+    await loadProjects(renderVersion);
+    if (projectId !== null && byId("project-detail-dialog").open) {
+      renderProjectDetails(projectId);
+      byId("project-detail-status").textContent = statusText;
+    }
+  }
+
+  byId("milestone-editor").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (currentRole !== "account_manager" || !selectedProjectId || milestoneMutation) return;
+    const input = byId("milestone-name");
+    const name = input.value.trim();
+    input.setCustomValidity(name ? "" : "Enter a milestone name.");
+    if (!byId("milestone-editor").reportValidity()) return;
+    const project = projectRows.find((item) => String(item.project_id) === String(selectedProjectId));
+    if (!project) return;
+    const wasEditing = Boolean(editingMilestoneId);
+    const targetDate = byId("milestone-target-date").value || null;
+    milestoneMutation = true;
+    byId("save-milestone").disabled = true;
+    byId("cancel-milestone-edit").disabled = true;
+    byId("milestone-editor-help").textContent = "Saving milestone…";
+    try {
+      let result;
+      if (editingMilestoneId) {
+        result = await client.schema("media_studio").from("project_milestone")
+          .update({ name, target_date: targetDate })
+          .eq("milestone_id", Number(editingMilestoneId))
+          .eq("project_id", Number(selectedProjectId));
+      } else {
+        const nextSequence = Math.max(0, ...(project.milestones || []).map((item) => Number(item.sequence_number))) + 1;
+        result = await client.schema("media_studio").from("project_milestone")
+          .insert({ project_id: Number(selectedProjectId), name, sequence_number: nextSequence, target_date: targetDate });
+      }
+      if (result.error) throw result.error;
+      resetMilestoneEditor();
+      await refreshProjectDetails(wasEditing ? "Milestone updated." : "Milestone added.");
+    } catch {
+      byId("project-detail-status").textContent = "The milestone couldn’t be saved. Check your connection and try again.";
+      byId("milestone-editor-help").textContent = "";
+    } finally {
+      milestoneMutation = false;
+      byId("save-milestone").disabled = false;
+      byId("cancel-milestone-edit").disabled = false;
+      if (byId("project-detail-dialog").open) renderProjectDetails(selectedProjectId);
+    }
+  });
+
+  byId("project-milestones").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-milestone-edit]");
+    if (button) editMilestone(button.dataset.milestoneEdit);
+  });
+
+  byId("project-milestones").addEventListener("change", async (event) => {
+    const checkbox = event.target.closest("[data-milestone-complete]");
+    if (!checkbox || milestoneMutation) return;
+    const desired = checkbox.checked;
+    milestoneMutation = true;
+    checkbox.disabled = true;
+    byId("project-detail-status").textContent = "Updating project progress…";
+    try {
+      const { error } = await client.rpc("set_milestone_completed", {
+        p_milestone_id: Number(checkbox.dataset.milestoneComplete),
+        p_completed: desired,
+      });
+      if (error) throw error;
+      await refreshProjectDetails("Progress updated.");
+    } catch {
+      checkbox.checked = !desired;
+      checkbox.disabled = false;
+      byId("project-detail-status").textContent = "Progress couldn’t be updated. Check your connection and try again.";
+    } finally {
+      milestoneMutation = false;
+      if (byId("project-detail-dialog").open) renderProjectDetails(selectedProjectId);
+    }
+  });
+
+  byId("add-milestone").addEventListener("click", () => {
+    if (currentRole !== "account_manager") return;
+    editingMilestoneId = null;
+    byId("milestone-editor").reset();
+    byId("milestone-editor-heading").textContent = "Add milestone";
+    byId("save-milestone").textContent = "Save milestone";
+    byId("milestone-editor").hidden = false;
+    byId("add-milestone").hidden = true;
+    byId("milestone-name").focus();
+  });
+  byId("cancel-milestone-edit").addEventListener("click", resetMilestoneEditor);
+  byId("milestone-name").addEventListener("input", () => byId("milestone-name").setCustomValidity(""));
+  byId("close-project-detail").addEventListener("click", () => byId("project-detail-dialog").close());
+  byId("project-detail-dialog").addEventListener("close", () => {
+    selectedProjectId = null;
+    milestoneMutation = false;
+    resetMilestoneEditor();
+  });
+  byId("upcoming-tab").addEventListener("click", () => setTaskTab("upcoming"));
+  byId("overdue-tab").addEventListener("click", () => setTaskTab("overdue"));
+  byId("upcoming-tab").parentElement.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      const next = event.target.id === "upcoming-tab" ? byId("overdue-tab") : byId("upcoming-tab");
+      next.focus();
+      setTaskTab(next.id === "overdue-tab" ? "overdue" : "upcoming");
+    }
+  });
+  ["projects-body", "upcoming-deadlines", "overdue-tasks"].forEach((id) => {
+    byId(id).addEventListener("click", (event) => {
+      const button = event.target.closest("[data-project-open]");
+      if (button) openProjectDetails(button.dataset.projectOpen);
+    });
   });
 
   const config = window.STUDIO_CONFIG;
@@ -421,8 +678,6 @@
     byId("role-description").textContent = "";
     byId("workspace-title").textContent = "Welcome back.";
     byId("workspace-description").textContent = "Loading your account…";
-    byId("project-count").textContent = "—";
-    byId("project-help").textContent = "Loading your projects…";
     message(loginError);
     message(workspaceError);
     document.title = "Studio Desk · Your workspace";
@@ -438,7 +693,6 @@
       if (!profile || !["account_manager", "production_staff"].includes(profile.role)) {
         byId("role-badge").textContent = "Access pending";
         byId("workspace-description").textContent = "Your account needs workspace access.";
-        byId("project-help").textContent = "Projects will appear once your access is assigned.";
         throw new Error("You’re signed in, but workspace access hasn’t been assigned. Contact your account manager.");
       }
 

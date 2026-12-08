@@ -21,3 +21,38 @@
 .project-table tbody tr.project-just-created{background:#f0f5ff}.project-just-created:focus{outline:2px solid #95acef;outline-offset:-2px}
 @media(max-width:800px){.workspace-heading .workspace-actions .button{margin-top:0}.workspace-actions{margin-top:25px}.new-project-button{font-size:11px;gap:8px}.workspace-actions .button-secondary{font-size:11px;padding:0 12px}}
 @media(max-width:580px){.workspace-heading{flex-wrap:wrap}.workspace-actions{margin-top:0;width:100%;justify-content:flex-end}.project-dialog{width:calc(100% - 20px);max-height:calc(100dvh - 20px);border-radius:11px}.project-dialog-heading{padding:23px 22px 20px}.project-dialog-heading h2{font-size:24px}.project-form-fields{padding:22px 22px 0}.create-two-columns{grid-template-columns:1fr;gap:0}.project-type-options{gap:10px}.project-type-option{padding:12px 10px;gap:8px}.project-type-option small{font-size:8px}.default-checklist ol{grid-template-columns:repeat(2,minmax(0,1fr))}.project-dialog-footer{padding:18px 22px}.create-project-error{margin:0 22px 20px}}
+
+
+.add-client-button{display:block;width:100%;min-height:42px;margin:0 0 12px;padding:10px 12px;border:1px dashed #a9b8e8;border-radius:6px;background:#f7f9ff;color:#3154bf;text-align:left;font-size:12px;font-weight:600}
+.add-client-button:hover{background:#eef2ff;border-color:#7892ec}
+.new-client-fields{border:0;padding:0;margin:0;min-width:0}
+.field-like-label{font-size:11px;font-weight:600;color:#425168}
+.project-assignment-list{display:flex;flex-direction:column;gap:9px}
+.assignment-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto;gap:9px;align-items:center}
+.assignment-row select{width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid #dce1e9;border-radius:6px;background:#fff;color:#26354a;font:inherit;font-size:11px}
+.assignment-row select:focus-visible{outline:3px solid #315bec20;border-color:var(--blue)}
+.remove-assignment{font-size:10px}
+.add-assignment-button{margin-top:10px}
+.project-open-button{display:flex;flex-direction:column;align-items:flex-start;gap:5px;border:0;padding:0;background:transparent;text-align:left}
+.project-open-button:hover .project-title{text-decoration:underline;color:#3154bf}
+.project-open-hint{font-size:9px;color:#8c96a5}
+.project-detail-content{padding:22px 30px 28px}
+.project-detail-dialog{width:min(650px,calc(100% - 32px))}
+.project-detail-content .create-help{margin:0 0 12px}
+.milestone-list{list-style:none;padding:0;margin:0 0 18px}
+.milestone-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid #edf0f5}
+.milestone-check{display:flex;align-items:center;gap:11px;min-width:0;cursor:pointer}
+.milestone-check input{width:17px;height:17px;flex-shrink:0;accent-color:#315bec}
+.milestone-check input:checked+.milestone-name{color:#7b8798;text-decoration:line-through}
+.milestone-name{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.milestone-due{font-size:10px;color:#8390a3;white-space:nowrap}
+.milestone-overdue{color:#a8483e}
+.milestone-edit{font-size:10px}
+.milestone-empty{padding:18px 0;color:#8390a3;font-size:12px}
+.milestone-editor{padding:17px;border:1px solid #e3e7ee;border-radius:8px;background:#fafbfe;margin:18px 0}
+.milestone-editor h3{font-size:12px;margin:0 0 14px}
+.milestone-editor .create-field{margin-bottom:13px}
+.milestone-editor-actions{display:flex;justify-content:flex-end;gap:9px}
+.milestone-editor-actions .button{width:auto;min-height:38px;margin:0}
+.project-detail-content>#add-milestone{width:auto;margin:10px 0 0}
+@media(max-width:580px){.project-detail-content{padding:20px 22px 24px}.assignment-row{grid-template-columns:minmax(0,1fr) auto}.assignment-row select:first-child{grid-column:1/2}.assignment-row select:nth-child(2){grid-column:1/2}.assignment-row .remove-assignment{grid-column:2;grid-row:1/3}.milestone-item{grid-template-columns:minmax(0,1fr) auto;gap:9px}.milestone-edit{grid-column:2;grid-row:2}.milestone-due{grid-column:1;grid-row:2;margin-left:28px}.project-detail-dialog{width:calc(100% - 20px)}}
