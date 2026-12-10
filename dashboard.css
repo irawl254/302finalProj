@@ -23,6 +23,7 @@
 .upcoming-deadlines li:last-child { border-bottom: 0; padding-bottom: 0; }
 .deadline-title { display: block; color: #344258; font-size: 11px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.6; }
 .deadline-meta { display: block; color: #929baa; font-size: 9px; line-height: 1.7; margin-top: 4px; overflow-wrap: anywhere; }
+.deadline-progress { display: block; color: #5873bd; font-size: 10px; font-weight: 600; line-height: 1.5; margin-top: 3px; }
 .deadline-date { color: #758196; font-size: 9px; white-space: nowrap; }
 .deadline-today { background: #edf2ff; color: #4261b7; padding: 5px 8px; border-radius: 4px; }
 .snapshot-breakdown { display: flex; flex-direction: column; justify-content: center; gap: 25px; flex: 1; padding: 25px 0 8px; }

@@ -124,6 +124,7 @@
     details.append(
       textElement("span", milestone ? (milestone.name || "Milestone") : (row.title || "Untitled project"), "deadline-title"),
       textElement("span", milestone ? (row.title || "Project") + " · " + (row.business_name || "Client") : (row.business_name || "Client") + " · " + (row.project_type || "Project"), "deadline-meta"),
+      textElement("span", Math.round(progressValue(row)) + "% complete", "deadline-progress"),
     );
     const dateValue = milestone ? milestone.target_date : row.due_date;
     const label = dateValue === localToday() ? "Today" : dueDateLabel(dateValue);
